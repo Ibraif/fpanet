@@ -1,0 +1,184 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="890" viewBox="0 0 1600 890" font-family="Arial, Helvetica, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#333"/>
+    </marker>
+    <style>
+      .t  { font-size: 15px; fill: #1d2733; text-anchor: middle; dominant-baseline: middle; }
+      .s  { font-size: 12.5px; fill: #4a5562; text-anchor: middle; dominant-baseline: middle; }
+      .h  { font-size: 16px; font-weight: bold; fill: #1d2733; }
+      .hs { font-size: 13px; fill: #4a5562; font-style: italic; }
+      .ln { stroke: #333; stroke-width: 1.6; fill: none; marker-end: url(#a); }
+      .ln0{ stroke: #333; stroke-width: 1.6; fill: none; }
+      .enc { fill: #dce9f6; stroke: #2c5d8a; stroke-width: 1.5; }
+      .pyr { fill: #e2f2e6; stroke: #2e7d4f; stroke-width: 1.5; }
+      .att { fill: #fbe1d5; stroke: #c0392b; stroke-width: 2; }
+      .hd  { fill: #ece6f5; stroke: #5b4a8a; stroke-width: 1.5; }
+      .io  { fill: #f2f2f2; stroke: #555; stroke-width: 1.5; }
+      .grp { fill: none; stroke: #9aa5b1; stroke-width: 1.2; stroke-dasharray: 6 4; }
+      .op  { fill: #fff; stroke: #333; stroke-width: 1.6; }
+      .opt { font-size: 20px; fill: #1d2733; text-anchor: middle; dominant-baseline: central; }
+    </style>
+  </defs>
+  <rect width="1600" height="890" fill="#ffffff"/>
+
+  <!-- ===================== group frames ===================== -->
+  <rect class="grp" x="182" y="58" width="216" height="540" rx="8"/>
+  <text class="h" x="190" y="44">EfficientNet-B4 encoder</text>
+  <rect class="grp" x="418" y="58" width="300" height="430" rx="8"/>
+  <text class="h" x="426" y="44">Feature pyramid, eq. (1)</text>
+  <rect class="grp" x="730" y="58" width="236" height="430" rx="8"/>
+  <text class="h" x="738" y="44">Attention, eqs. (2) to (4)</text>
+  <rect class="grp" x="978" y="58" width="600" height="430" rx="8"/>
+  <text class="h" x="986" y="44">Segmentation head</text>
+
+  <!-- ===================== input + encoder ===================== -->
+  <rect class="io" x="28" y="498" width="124" height="86" rx="6"/>
+  <text class="t" x="90" y="522">Input CXR</text>
+  <text class="s" x="90" y="544">512 × 512 × 3</text>
+  <text class="s" x="90" y="564">CLAHE, normalised</text>
+  <path class="ln" d="M152,541 L198,541"/>
+
+  <rect class="enc" x="200" y="516" width="180" height="50" rx="5"/>
+  <text class="t" x="290" y="534">Stem + stage 1</text>
+  <text class="s" x="290" y="553">stride 2, 24 ch</text>
+
+  <rect class="enc" x="200" y="397" width="180" height="56" rx="5"/>
+  <text class="t" x="290" y="417">C2</text><text class="s" x="290" y="438">stride 4, 32 ch</text>
+  <rect class="enc" x="210" y="292" width="160" height="56" rx="5"/>
+  <text class="t" x="290" y="312">C3</text><text class="s" x="290" y="333">stride 8, 56 ch</text>
+  <rect class="enc" x="220" y="187" width="140" height="56" rx="5"/>
+  <text class="t" x="290" y="207">C4</text><text class="s" x="290" y="228">stride 16, 160 ch</text>
+  <rect class="enc" x="230" y="82" width="120" height="56" rx="5"/>
+  <text class="t" x="290" y="102">C5</text><text class="s" x="290" y="123">stride 32, 448 ch</text>
+
+  <path class="ln" d="M290,516 L290,455"/>
+  <path class="ln" d="M290,397 L290,350"/>
+  <path class="ln" d="M290,292 L290,245"/>
+  <path class="ln" d="M290,187 L290,140"/>
+
+  <!-- ===================== lateral 1x1 convs ===================== -->
+  <rect class="pyr" x="432" y="90" width="88" height="40" rx="5"/><text class="s" x="476" y="110">1×1 conv, 128</text>
+  <rect class="pyr" x="432" y="195" width="88" height="40" rx="5"/><text class="s" x="476" y="215">1×1 conv, 128</text>
+  <rect class="pyr" x="432" y="300" width="88" height="40" rx="5"/><text class="s" x="476" y="320">1×1 conv, 128</text>
+  <rect class="pyr" x="432" y="405" width="88" height="40" rx="5"/><text class="s" x="476" y="425">1×1 conv, 128</text>
+  <path class="ln" d="M350,110 L430,110"/>
+  <path class="ln" d="M360,215 L430,215"/>
+  <path class="ln" d="M370,320 L430,320"/>
+  <path class="ln" d="M380,425 L430,425"/>
+
+  <!-- add nodes -->
+  <circle class="op" cx="566" cy="215" r="13"/><text class="opt" x="566" y="215">+</text>
+  <circle class="op" cx="566" cy="320" r="13"/><text class="opt" x="566" y="320">+</text>
+  <circle class="op" cx="566" cy="425" r="13"/><text class="opt" x="566" y="425">+</text>
+  <path class="ln" d="M520,110 L606,110"/>
+  <path class="ln" d="M520,215 L551,215"/><path class="ln" d="M579,215 L606,215"/>
+  <path class="ln" d="M520,320 L551,320"/><path class="ln" d="M579,320 L606,320"/>
+  <path class="ln" d="M520,425 L551,425"/><path class="ln" d="M579,425 L606,425"/>
+
+  <!-- pyramid levels -->
+  <rect class="pyr" x="608" y="88" width="94" height="44" rx="5"/><text class="t" x="655" y="104">P5</text><text class="s" x="655" y="121">16 × 16</text>
+  <rect class="pyr" x="608" y="193" width="94" height="44" rx="5"/><text class="t" x="655" y="209">P4</text><text class="s" x="655" y="226">32 × 32</text>
+  <rect class="pyr" x="608" y="298" width="94" height="44" rx="5"/><text class="t" x="655" y="314">P3</text><text class="s" x="655" y="331">64 × 64</text>
+  <rect class="pyr" x="608" y="403" width="94" height="44" rx="5"/><text class="t" x="655" y="419">P2</text><text class="s" x="655" y="436">128 × 128</text>
+
+  <!-- top-down pathway -->
+  <path class="ln" d="M655,132 L655,160 L566,160 L566,200"/>
+  <path class="ln" d="M655,237 L655,265 L566,265 L566,305"/>
+  <path class="ln" d="M655,342 L655,370 L566,370 L566,410"/>
+  <text class="s" x="610" y="152">up ×2</text>
+  <text class="s" x="610" y="257">up ×2</text>
+  <text class="s" x="610" y="362">up ×2</text>
+
+  <!-- ===================== smoothing + SCA ===================== -->
+  <g>
+    <rect class="pyr" x="742" y="90" width="84" height="40" rx="5"/><text class="s" x="784" y="103">3×3 conv</text><text class="s" x="784" y="119">GN, ReLU</text>
+    <rect class="pyr" x="742" y="195" width="84" height="40" rx="5"/><text class="s" x="784" y="208">3×3 conv</text><text class="s" x="784" y="224">GN, ReLU</text>
+    <rect class="pyr" x="742" y="300" width="84" height="40" rx="5"/><text class="s" x="784" y="313">3×3 conv</text><text class="s" x="784" y="329">GN, ReLU</text>
+    <rect class="pyr" x="742" y="405" width="84" height="40" rx="5"/><text class="s" x="784" y="418">3×3 conv</text><text class="s" x="784" y="434">GN, ReLU</text>
+  </g>
+  <path class="ln" d="M702,110 L740,110"/><path class="ln" d="M702,215 L740,215"/>
+  <path class="ln" d="M702,320 L740,320"/><path class="ln" d="M702,425 L740,425"/>
+
+  <rect class="att" x="852" y="88" width="100" height="44" rx="5"/><text class="t" x="902" y="110">SCA</text>
+  <rect class="att" x="852" y="193" width="100" height="44" rx="5"/><text class="t" x="902" y="215">SCA</text>
+  <rect class="att" x="852" y="298" width="100" height="44" rx="5"/><text class="t" x="902" y="320">SCA</text>
+  <rect class="att" x="852" y="403" width="100" height="44" rx="5"/><text class="t" x="902" y="425">SCA</text>
+  <path class="ln" d="M826,110 L850,110"/><path class="ln" d="M826,215 L850,215"/>
+  <path class="ln" d="M826,320 L850,320"/><path class="ln" d="M826,425 L850,425"/>
+
+  <!-- ===================== segmentation head ===================== -->
+  <rect class="hd" x="992" y="90" width="132" height="40" rx="5"/><text class="s" x="1058" y="103">conv, GN, ReLU</text><text class="s" x="1058" y="119">up ×8 to 128 × 128</text>
+  <rect class="hd" x="992" y="195" width="132" height="40" rx="5"/><text class="s" x="1058" y="208">conv, GN, ReLU</text><text class="s" x="1058" y="224">up ×4 to 128 × 128</text>
+  <rect class="hd" x="992" y="300" width="132" height="40" rx="5"/><text class="s" x="1058" y="313">conv, GN, ReLU</text><text class="s" x="1058" y="329">up ×2 to 128 × 128</text>
+  <rect class="hd" x="992" y="405" width="132" height="40" rx="5"/><text class="s" x="1058" y="418">conv, GN, ReLU</text><text class="s" x="1058" y="434">128 × 128, 64 ch</text>
+  <path class="ln" d="M952,110 L990,110"/><path class="ln" d="M952,215 L990,215"/>
+  <path class="ln" d="M952,320 L990,320"/><path class="ln" d="M952,425 L990,425"/>
+
+  <circle class="op" cx="1176" cy="267" r="16"/><text class="opt" x="1176" y="267">Σ</text>
+  <path class="ln" d="M1124,110 L1150,110 L1166,252"/>
+  <path class="ln" d="M1124,215 L1150,215 L1162,257"/>
+  <path class="ln" d="M1124,320 L1150,320 L1162,277"/>
+  <path class="ln" d="M1124,425 L1150,425 L1166,282"/>
+
+  <rect class="hd" x="1214" y="243" width="108" height="48" rx="5"/><text class="s" x="1268" y="259">Dropout 0.1</text><text class="s" x="1268" y="276">1×1 conv → 1 ch</text>
+  <path class="ln" d="M1192,267 L1212,267"/>
+  <rect class="hd" x="1342" y="243" width="96" height="48" rx="5"/><text class="s" x="1390" y="259">bilinear up ×4</text><text class="s" x="1390" y="276">sigmoid σ</text>
+  <path class="ln" d="M1322,267 L1340,267"/>
+  <rect class="io" x="1458" y="224" width="106" height="86" rx="6"/>
+  <text class="t" x="1511" y="250">Mask</text><text class="s" x="1511" y="272">512 × 512</text><text class="s" x="1511" y="292">threshold 0.5</text>
+  <path class="ln" d="M1438,267 L1456,267"/>
+  <text class="s" x="1440" y="338">Training loss, eq. (5):</text>
+  <text class="s" x="1440" y="357">0.5 BCE + 0.5 (1 − Dice)</text>
+
+  <!-- ===================== SCA detail ===================== -->
+  <rect x="20" y="612" width="1560" height="268" rx="10" fill="#fdf6f2" stroke="#c0392b" stroke-width="1.4" stroke-dasharray="7 4"/>
+  <text class="h" x="36" y="640">SCA block in detail (applied to each pyramid level, 128 channels)</text>
+
+  <!-- input F -->
+  <rect class="pyr" x="48" y="722" width="76" height="46" rx="5"/><text class="t" x="86" y="738">F</text><text class="s" x="86" y="756">C × H × W</text>
+
+  <!-- channel attention -->
+  <rect class="grp" x="160" y="680" width="560" height="150" rx="8" style="stroke:#c0392b"/>
+  <text class="hs" x="172" y="848">Channel attention M_c(F), eq. (2): which feature maps matter</text>
+  <rect class="att" x="186" y="694" width="104" height="38" rx="5"/><text class="s" x="238" y="713">global AvgPool</text>
+  <rect class="att" x="186" y="760" width="104" height="38" rx="5"/><text class="s" x="238" y="779">global MaxPool</text>
+  <path class="ln" d="M124,745 L150,745 L150,713 L184,713"/>
+  <path class="ln" d="M150,745 L150,779 L184,779"/>
+  <rect class="att" x="326" y="694" width="146" height="104" rx="5"/>
+  <text class="t" x="399" y="725">Shared MLP</text><text class="s" x="399" y="750">C → C/16 → C</text><text class="s" x="399" y="770">(1×1 convs, ReLU)</text>
+  <path class="ln" d="M290,713 L324,713"/><path class="ln" d="M290,779 L324,779"/>
+  <circle class="op" cx="512" cy="746" r="13"/><text class="opt" x="512" y="746">+</text>
+  <path class="ln" d="M472,746 L497,746"/>
+  <rect class="att" x="550" y="726" width="46" height="40" rx="20"/><text class="t" x="573" y="746">σ</text>
+  <path class="ln" d="M525,746 L548,746"/>
+  <text class="s" x="655" y="734">C × 1 × 1</text>
+  <path class="ln" d="M596,746 L735,746"/>
+  <circle class="op" cx="750" cy="746" r="14"/><text class="opt" x="750" y="747">×</text>
+  <path class="ln" d="M86,722 L86,664 L750,664 L750,730"/>
+
+  <rect class="pyr" x="790" y="722" width="62" height="46" rx="5"/><text class="t" x="821" y="738">F′</text><text class="s" x="821" y="756">C × H × W</text>
+  <path class="ln" d="M764,746 L788,746"/>
+
+  <!-- spatial attention -->
+  <rect class="grp" x="874" y="680" width="536" height="150" rx="8" style="stroke:#c0392b"/>
+  <text class="hs" x="892" y="848">Spatial attention M_s(F′), eq. (3): where in the image to look</text>
+  <rect class="att" x="904" y="694" width="110" height="38" rx="5"/><text class="s" x="959" y="713">channel mean</text>
+  <rect class="att" x="904" y="760" width="110" height="38" rx="5"/><text class="s" x="959" y="779">channel max</text>
+  <path class="ln" d="M852,745 L866,745 L866,713 L902,713"/>
+  <path class="ln" d="M866,745 L866,779 L902,779"/>
+  <rect class="att" x="1046" y="722" width="84" height="48" rx="5"/><text class="s" x="1088" y="738">concat</text><text class="s" x="1088" y="756">2 × H × W</text>
+  <path class="ln" d="M1014,713 L1030,713 L1030,740 L1044,740"/>
+  <path class="ln" d="M1014,779 L1030,779 L1030,752 L1044,752"/>
+  <rect class="att" x="1158" y="722" width="90" height="48" rx="5"/><text class="s" x="1203" y="738">7×7 conv</text><text class="s" x="1203" y="756">2 → 1</text>
+  <path class="ln" d="M1130,746 L1156,746"/>
+  <rect class="att" x="1272" y="726" width="46" height="40" rx="20"/><text class="t" x="1295" y="746">σ</text>
+  <path class="ln" d="M1248,746 L1270,746"/>
+  <text class="s" x="1365" y="734">1 × H × W</text>
+  <path class="ln" d="M1318,746 L1426,746"/>
+  <circle class="op" cx="1441" cy="746" r="14"/><text class="opt" x="1441" y="747">×</text>
+  <path class="ln" d="M821,722 L821,664 L1441,664 L1441,730"/>
+
+  <rect class="pyr" x="1482" y="722" width="72" height="46" rx="5"/><text class="t" x="1518" y="738">F″</text><text class="s" x="1518" y="756">C × H × W</text>
+  <path class="ln" d="M1455,746 L1480,746"/>
+</svg>
