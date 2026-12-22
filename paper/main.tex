@@ -1,0 +1,378 @@
+% FPA-Net pneumothorax segmentation paper, IEEE conference format.
+% Red [TBD ...] markers are values that come from the Task 4 run or details
+% the group still has to supply. Search for "TBD" before submission.
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage[T1]{fontenc}
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+
+\newcommand{\TBD}[1]{\textcolor{red}{[TBD: #1]}}
+% Places a figure if the file exists, otherwise a framed placeholder.
+\newcommand{\figorbox}[3]{%
+  \IfFileExists{figures/#1}{\includegraphics[width=#2]{#1}}{%
+    \fbox{\parbox[c][#3][c]{0.9\linewidth}{\centering\small\textcolor{red}{Figure pending:\\\texttt{\detokenize{#1}}}}}}}
+
+\graphicspath{{figures/}}
+
+\begin{document}
+
+\title{FPA-Net: Spatial and Channel Attention on a Feature Pyramid for Pneumothorax Segmentation in Chest Radiographs}
+
+\author{%
+\IEEEauthorblockN{Syed Ibrahim Saif}
+\IEEEauthorblockA{FA23-BEE-120\\
+Department of Electrical and Computer Engineering\\
+COMSATS University Islamabad, Lahore Campus\\
+Lahore, Pakistan}
+\and
+\IEEEauthorblockN{Muhammad Tayyab}
+\IEEEauthorblockA{FA23-BEE-100\\
+Department of Electrical and Computer Engineering\\
+COMSATS University Islamabad, Lahore Campus\\
+Lahore, Pakistan}}
+
+\maketitle
+
+\begin{abstract}
+A pneumothorax appears as a linear region on a chest X-ray and beyond this there are no lung markings. On average, air occupies 1.37\% of the X-ray images within the SIIM-ACR dataset. Consequently, segmentation models often fail to recognise small pneumothoraces. Here we introduce FPA-Net -- a novel model which forms a feature pyramid using an EfficientNet-B4 encoder. Each pyramid level is then processed firstly by a channel attention mechanism and then by a spatial attention mechanism. We compare FPA-Net with another U-Net model which was trained from scratch using a fixed 80/10/10 division of 12,047 SIIM-ACR X-rays. Decision and region size thresholds were optimised using the validation data and the test data was then analysed once. There are 1,205 test X-rays. For X-rays containing pneumothoraces, FPA-Net achieves a Dice score of 0.468 -- substantially better than 0.130 for U-Net (Wilcoxon paired test, $p<0.001$). At an image-level, FPA-Net also achieves a higher F1 score (0.777) than U-Net (0.449). Further, we tested five different decoders with the same encoder for eight epochs and found no significant differences between them (Holm adjusted $p\ge0.77$). Without attention, a feature pyramid achieved a score of 0.473 and the full model 0.458. Thus, it is the pre-trained encoder which contributes to improved performance -- and attention does not add any further measurable benefit. Seg-Grad-CAM demonstrates that information relating to FPA-Net's predictions is located in the pneumothorax region. However, spatial attention responds to edges throughout the X-ray. Many of the remaining errors relate to models failing to recognise small and/or thin regions of air. Our code, Jupyter notebooks and trained model weights are provided for public access.
+\end{abstract}
+
+\begin{IEEEkeywords}
+pneumothorax; segmentation; X-ray; attention; feature pyramid; EfficientNet; explainable AI.
+\end{IEEEkeywords}
+
+% =====================================================================
+\section{Introduction}
+
+Air can enter the gap between lungs and chest wall leading to both lung collapse and, if not recognised promptly by doctors, breathing difficulties and even cardiac failure \cite{tuncer2026}. National guidance defines appropriate management of pneumothoraces \cite{macduff2010}. Typically, a chest X-ray is used as the initial investigation. Often the only indication of pneumothorax on such X-rays is a thin, misplaced pleural line which is covered by rib and shoulder bone -- and so a rushed observer may overlook small regions of air \cite{shukla2026,dumbrique2024}.
+
+Segmentation models identify the boundary of air regions. Apart from highlighting X-rays for doctors to examine more quickly, the area of these regions provides a measure of air pocket size. As mentioned above, Noh \textit{et al.} \cite{noh2026} demonstrated the value of this information -- combining it with clinical information enabled their system to achieve an area under the receiver operating characteristic (ROC) curve of 89.68 to determine whether patients required a chest tube to remove air -- compared to 84.13 when using clinical information alone. Both Shetty \textit{et al.} \cite{shetty2026} and Kumar \textit{et al.} \cite{kumar2025} also use segmented information to assess the severity of pneumothoraces. However, models developed for more general applications do not perform as well. For example, when Güzel \textit{et al.} \cite{guzel2026} evaluated three multi-modal large language models on 10,675 X-rays from the SIIM-ACR dataset, specificities were $>$0.90 but sensitivities were only between 0.16 and 0.36. As noted in a review by Karataş and Dikensoy \cite{karatas2026}, approved tools are already being used in the USA to assist doctors to recognise pneumothoraces promptly. Software to support this important function is therefore valuable in supporting medical practice.
+
+There are 12,047 training X-rays in the publicly available SIIM-ACR dataset \cite{filice2020}. These were labelled by radiologists following release by the Society for Imaging Informatics in Medicine (SIIM) and American College of Radiology (ACR). Of these, 2,669 (22.2\%) contain pneumothorax masks. Air occupies on average 1.37\% of pixels. As most of an X-ray is background, models can fail to recognise small air regions and still obtain good pixel-wise accuracy. Both the encoder and decoder must therefore recognise and appropriately focus on small regions.
+
+Two issues are addressed here. Firstly, some researchers use an EfficientNet encoder and combine it with a standard U-Net decoder \cite{shetty2026,lin2025,abedalla2021}. However, other researchers use models incorporating attention mechanisms and employ either U-Net or ResNet encoders \cite{kumar2025,saelim2024}. Moreover, some require information from radiology reports to inform model inferences \cite{mann2025,shastri2024}. No study has assessed both spatial and channel attention at all levels of a feature pyramid using an EfficientNet-B4 encoder -- with just an X-ray as input. Secondly, as mentioned above, Dice scores in the relevant papers range from 0.30 to 0.91 \cite{lin2025,saelim2024} due to different ways of dividing data and some analysing only positive X-rays \cite{yuan2024}. Consequently, direct comparisons between studies cannot be made.
+
+Four key contributions are made here:
+\begin{itemize}
+\item A new decoder that applies both channel and spatial attention mechanisms to process each level of a feature pyramid constructed using an EfficientNet-B4 encoder (Section~\ref{sec:method}).
+\item A standardised approach to analyse SIIM-ACR data using a stratified 80/10/10 division. Thresholds are optimised using the validation data and Dice scores are given for both positive and all X-rays -- as well as a class balanced mean (Section~\ref{sec:setup}).
+\item Paired statistical analysis (with bootstrapped confidence intervals) against a U-Net model. An ablation study is also undertaken to remove, in turn, the feature pyramid and both attention mechanisms -- showing that the enhanced performance comes from the pre-trained encoder and that attention does not contribute further.
+\item Maps generated using Seg-Grad-CAM along with attention and pixel error information to indicate where models do and do not recognise pneumothoraces. All these resources are provided.
+\end{itemize}
+
+% =====================================================================
+\section{Related Work}
+\label{sec:related}
+
+\textit{Attention and the design of the encoder.} PTXSeg-Net was developed by Sae Lim \textit{et al.} \cite{saelim2024} -- it is a U-Net incorporating both attention mechanisms and `side' supervision at various levels. Initially this model was trained as an auto-encoder. Then, after discarding 354 problematic X-rays, it achieved a Dice score of 0.9124 on a test subset from the competition training data. Another model, AG-UNet \cite{kumar2025}, incorporated attention mechanisms in its decoder and achieved a Dice score of 71.66\%. The authors indicated that this model recognised smaller regions than were seen in more severe cases. Again, attention mechanisms are taken from Attention U-Net \cite{oktay2018}. Mann \textit{et al.} \cite{mann2025} combined multi-scale attention with text information and achieved a Dice score of 0.8394. Shastri \textit{et al.} \cite{shastri2024} analysed radiology reports to locate pneumothoraces in X-rays from the CANDID-PTX data-set and then circled them. Both approaches require access to text information. However, a triage model cannot access such text information when initially analysing new X-rays. Buriboev \textit{et al.} \cite{buriboev2026} merged three differently modified versions of X-rays and used cross-representation attention to allow a model to simultaneously recognise and segment information from X-rays (for example, pneumothoraces). Their ablation study indicates that this multi-attention approach contributes to improved model performance.
+
+Averaging four U-Net models (one of which used an EfficientNet-B4 encoder) gave a mean Dice score of 0.8608 on competition test X-rays \cite{abedalla2021}. By contrast, Lin \textit{et al.} \cite{lin2025} used an EfficientNet encoder with a smaller U-Net and reported a mean Dice score of just 0.30. Shetty \textit{et al.} \cite{shetty2026} used an EfficientNet-B4 encoder to segment and assess severity. For CT scans, Liu \textit{et al.} \cite{liu2023efanet} achieved a Dice score of 90.03\% by integrating an EfficientNet encoder with a decoder which cross-aligns spatial and channel information. Sowmia \textit{et al.} \cite{sowmia2024} first used CheXNet to classify X-rays and then UNet++ to segment them.
+
+\textit{Priors preprocessing and reporting.} Across six models analysed using only positive X-rays, Yuan \textit{et al.} \cite{yuan2024} improved average Dice scores by 3.6\% by restricting model predictions to lung and pleural areas. Prior to segmenting X-rays, Shukla \textit{et al.} \cite{shukla2026} removed bone shadows to improve Dice scores -- by up to 4.9\%. Dumbrique \textit{et al.} \cite{dumbrique2024} analysed SIIM-ACR data using a patch-based convolutional encoder and a loss function which combined both Tversky and focal components. They achieved a mean Dice score of 85.8\%. However, X-rays without any lesions cause overlap scores to be higher than they should be -- as shown by Tunçer \textit{et al.} \cite{tuncer2026}. For their CT model, a Dice score of 93.68\% was obtained across all test patches, but only 0.6215 for those patches containing pneumothoraces. To verify that triage models use image information that can be recognised by radiologists, Feng \textit{et al.} \cite{feng2022} used Grad-CAM to produce heatmaps. As mentioned, we also perform this analysis (Section~\ref{sec:results}).
+
+Table~\ref{tab:lit} summarises the studies that work on chest radiographs.
+
+\begin{table*}[!t]
+\centering
+\caption{Recent pneumothorax segmentation studies on chest radiographs. Reported numbers come from each paper and use different splits and scoring rules, so they cannot be ranked against each other.}
+\label{tab:lit}
+\footnotesize
+\begin{tabular}{@{}p{0.11\textwidth}p{0.04\textwidth}p{0.30\textwidth}p{0.17\textwidth}p{0.27\textwidth}@{}}
+\toprule
+Study & Year & Method & Data & Results/Limitations \\
+\midrule
+Sae-Lim \cite{saelim2024} & 2024 & PTXSeg-Net (attention gates and residual blocks plus multi-layer supervision) & SIIM-ACR (11,698 post-cleaning) & Dice 0.9124 -- own test set from training data \\
+Dumbrique \cite{dumbrique2024} & 2024 & Patch-based convolutional encoder and U-Net decoder. Tversky and focal loss. & SIIM-ACR and hospital data & Mean Dice 85.8\% -- no attention \\
+Shastri \cite{shastri2024} & 2024 & Report guided localisation integrated with encoder-decoder & CANDID-PTX & Dice 0.60 (positives) -- requires text \\
+Yuan \cite{yuan2024} & 2024 & Lung and pleural prior added to loss function. & SIIM-ACR (positives) & Dice 0.461 -- positives only \\
+Sowmia \cite{sowmia2024} & 2024 & CheXNet followed by UNet++. & Chest X-rays & Not detailed in abstract. \\
+Kumar \cite{kumar2025} & 2025 & AG-UNet (attention decoder) and severity assessment. & SIIM-ACR & Dice 71.66\% -- plain encoder \\
+Mann \cite{mann2025} & 2025 & TGAPneumoSeg (multi-scale attention and text) & SIIM-ACR & Dice 0.8394 -- requires text \\
+Lin \cite{lin2025} & 2025 & Lightweight U-Net with EfficientNet encoder. & Public data sets & Mean Dice 0.30 -- no attention \\
+Shetty \cite{shetty2026} & 2026 & U-Net with EfficientNet-B4 encoder. Severity assessment. & Curated data & No scores in abstract -- no attention \\
+Shukla \cite{shukla2026} & 2026 & Bone removal prior to both CNN and transformer segmenters. & SIIM-ACR and PTX-498 & Dice improved by up to +4.9\% -- changed input \\
+\midrule
+FPA-Net (us) & 2026 & Feature pyramid (with attention at each level) based on EfficientNet-B4. & SIIM-ACR (fixed 80/10/10) & Test Dice 0.468 (positives) and 0.847 (all images). Attention does not add measurable benefit. \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+% =====================================================================
+\section{Dataset and Preprocessing}
+\label{sec:data}
+
+\subsection{Data and split}
+We use a publicly available set of PNG files derived from the SIIM-ACR training data \cite{filice2020} (available on Kaggle)\footnote{\url{https://www.kaggle.com/datasets/vbookshelf/pneumothorax-chest-xray-images-and-masks}}. There are 12,047 X-rays in total -- each has a corresponding binary mask. Of these, 2,669 (22.15\%) masks are non-empty. For positive X-rays, masks cover a mean of 1.37\% of the X-ray and median 0.82\%. Consequently, half of pneumothorax cases involve areas of air occupying less than 1\% of pixels. Using a random seed of 42, we divide the X-ray images (once) so that each section contains the same proportion of positive X-rays. Specifically, 9,637 (of which 2,135 are positive) go to the training section; 1,205 (267 positive) to validation; and 1,205 (267 positive) to test. As mentioned, all models utilise this division. Five positive X-rays (selected at the 10th, 30th, 50th, 70th and 90th percentiles of mask area) are shown in Fig.~\ref{fig:grid}.
+
+\begin{figure}[!t]
+\centering
+\figorbox{fig_data_summary_grid.png}{\columnwidth}{6cm}
+\caption{Data summary grid: five positive test cases at increasing mask area. Columns show the original radiograph, the CLAHE enhanced image, the ground truth mask and the mask overlaid in red.}
+\label{fig:grid}
+\end{figure}
+
+\subsection{Preprocessing and augmentation}
+Images are rescaled to $512\times512$ pixels. Contrast is enhanced using contrast-limited adaptive histogram equalisation (CLAHE) \cite{zuiderveld1994} with a clip value of 2.0 and $8\times8$ tiles. This proves helpful as CLAHE enhances contrast at the pleural boundary. However, it restricts the extent to which noise in homogenous areas is enhanced. Masks are also rescaled (nearest neighbour rescaling) and converted to 0/1 values. Then a single greyscale image channel is copied to create three channels. Finally, pixel values are normalised using the mean and standard deviation of ImageNet \cite{deng2009} to match the expected input values for the previously trained encoder.
+
+Albumentations \cite{buslaev2020} is used to augment training X-rays. Horizontal flipping ($p=0.5$) is performed. An affine transformation is also applied including translations (up to 6.25\%), scaling (between 0.9 and 1.1) and rotations (up to $10^\circ$) and elastic transformations ($\alpha=30$, $\sigma=6$, $p=0.25$). Brightness and contrast are varied by up to 0.15 ($p=0.5$) and gamma varied between 80 and 120 ($p=0.3$). Neither validation nor test X-rays are augmented -- only resized, CLAHE enhanced and normalised.
+
+As mentioned, 22\% of X-rays in the training data are positive. To prevent models from `guessing' empty masks, during each training phase all positive X-rays are combined with an equivalent number of randomly sampled negative X-rays (from the 7,502 negative X-rays) -- resulting in 4,270 X-rays per training phase.
+
+% =====================================================================
+\section{Method}
+\label{sec:method}
+
+\subsection{Baseline: U-Net}
+A U-Net \cite{ronneberger2015} with four levels of downsampling and 32, 64, 128, 256 and 512 channels, together with batch normalisation and ReLU functions, is used. It has 7.76 million parameters and was trained from randomly initialised values.
+
+\subsection{FPA-Net}
+As shown in Fig.~\ref{fig:arch}, the model comprises an EfficientNet-B4 encoder which has been pre-trained on ImageNet \cite{deng2009}. Feature maps are extracted at stride factors of 4, 8, 16 and 32 -- giving 32, 56, 160 and 448 channels respectively.
+
+\textit{Feature pyramid.} As described in feature pyramid networks \cite{lin2017fpn}, a lateral convolution converts each feature map to 128 channels. Subsequently, each coarser level is added to the next more detailed level (after nearest neighbour upscaling):
+\begin{equation}
+P_5 = L_5(C_5), \qquad P_i = L_i(C_i) + \mathrm{Up}_{2}(P_{i+1}),\; i=4,3,2. \label{eq:fpn}
+\end{equation}
+Each feature map then undergoes a convolution, with group normalisation \cite{wu2018gn} and ReLU. Group normalisation ensures that statistics are maintained for small batches (of 8 per graphics processing unit).
+
+\textit{Spatial channel attention (SCA).} Each level of the feature pyramid is further processed by an SCA module which follows the same sequence as the convolutional block attention module \cite{woo2018}. Within this module, each of 128 channels is weighted using global average and maximum pooling outputs which pass through a common two-layer perceptron -- extending the idea of squeeze and excitation \cite{hu2018}:
+\begin{equation}
+M_c(F) = \sigma\big(\mathrm{MLP}(\mathrm{AvgPool}(F)) + \mathrm{MLP}(\mathrm{MaxPool}(F))\big). \label{eq:ca}
+\end{equation}
+The spatial step pools the channel weighted map across channels by mean and by maximum, stacks the two maps and applies a $7\times7$ convolution:
+\begin{equation}
+M_s(F') = \sigma\big(f^{7\times7}([\mathrm{Mean}_c(F');\,\mathrm{Max}_c(F')])\big). \label{eq:sa}
+\end{equation}
+The two steps are used sequentially with element-wise multiplication (and broadcasting) given by:
+\begin{equation}
+F' = M_c(F)\otimes F, \qquad F'' = M_s(F')\otimes F'. \label{eq:sca}
+\end{equation}
+The channel step is intended to allow each level to emphasise channels corresponding to the pleura and the spatial step to allow it to ignore regions outside the lungs -- we investigate this in Section~\ref{sec:results}. Together the four SCA steps add 9,128 parameters -- around 0.05\% of the total.
+
+\textit{Segmentation head.} As for Panoptic FPN \cite{kirillov2019}, each refined level goes through a branch comprising convolutions, group normalisation and ReLU functions, and is bilinearly upsampled until it has a stride of 4 and 64 channels. The four branches are summed and then passed through channel dropout ($p=0.1$) and another convolution. They are then bilinearly upsampled by a factor of 4 to produce predictions at the original image size. FPA-Net comprises 17.84 million parameters.
+
+\begin{figure*}[!t]
+\centering
+\figorbox{fpanet_block_diagram.png}{0.92\textwidth}{6cm}
+\caption{FPA-Net. EfficientNet-B4 provides to supply a top-down feature pyramid (\ref{eq:fpn}). Each level is smoothed and refined using an SCA step (\ref{eq:ca})-(\ref{eq:sca}). Segmentation branches convert all levels to stride 4 and their sum forms the predicted mask. Shown within the figure is the structure of the SCA step.}
+\label{fig:arch}
+\end{figure*}
+
+\subsection{Loss function}
+A combination of per-pixel binary cross-entropy and a soft Dice measure (taken across the batch) is used as the loss function:
+\begin{equation}
+\mathcal{L} = 0.5\,\mathcal{L}_{\mathrm{BCE}} + 0.5\left(1-\frac{2\sum_j p_j g_j + 1}{\sum_j p_j + \sum_j g_j + 1}\right), \label{eq:loss}
+\end{equation}
+where $p_j$ is the predicted and $g_j$ the label for pixel $j$. Cross-entropy provides a suitable gradient for each pixel and the Dice component addresses the disparity between the relatively small number of foreground pixels and much larger number of background pixels. Calculating Dice across a batch ensures that it is well-defined even when some images in a batch are negative.
+
+\subsection{Training}
+Both networks were implemented using PyTorch \cite{paszke2019} and trained for 30 epochs on two NVIDIA T4 graphics cards (with 16 images -- 8 per card) using mixed-precision and with gradients clipped to a norm of 1.0. AdamW \cite{loshchilov2019} was used with weight decay $10^{-4}$. One epoch of linear warm-up was followed by cosine decay. For FPA-Net, a learning rate of $3\times10^{-4}$ was used for the decoder and one third of this for the pre-trained encoder -- allowing the encoder to update more slowly than the newly added layers. For U-Net a learning rate of $10^{-3}$ was used across all layers as it initialised from random weights.
+
+After each epoch we evaluated the validation data using a probability threshold of 0.5 and retained the model which achieved the highest class balanced Dice, which is the mean of the Dice for positive images and the proportion of negative images which were labelled empty. As mentioned earlier, a model which labelled all images as non-pneumothorax would achieve around 0.78 on SIIM-ACR as 78\% of masks are empty.
+
+% =====================================================================
+\section{Experimental Setup}
+\label{sec:setup}
+
+\subsection{Evaluation protocol}
+At test-time, each image is also predicted following a horizontal reflection and the two predictions are averaged. Both the probability cut-off (ranging from 0.30 to 0.70 in 0.05 increments) and a minimum region size below which a predicted mask is cleared (0, 128, 256, 512, 1024 or 2048 pixels) are optimised using class balanced Dice on the validation data. The test data is then assessed using these optimised parameters. No test images were used to inform either model training or optimisation.
+
+\subsection{Metrics}
+For predicted mask and ground-truth mask we calculate
+\begin{equation}
+\mathrm{Dice}=\frac{2|P\cap G|}{|P|+|G|}, \qquad \mathrm{IoU}=\frac{|P\cap G|}{|P\cup G|}, \label{eq:dice}
+\end{equation}
+Note that according to SIIM-ACR, an empty predicted mask for an empty ground-truth mask receives a score of 1. As discussed earlier, the most appropriate metric(s) will depend on the clinical query \cite{maierhein2024}. Here we provide three metrics -- Dice and IoU restricted to positive images (to assess mask definition) and Dice across all images (which corresponds to the competition evaluation metric) plus class balanced Dice. As noted earlier, F1 is equivalent to Dice at the pixel-level. We therefore provide image-level F1 to assess whether a pneumothorax is present. An image is labelled as predicted positive if its post-processed mask is non-empty and
+\begin{equation}
+\mathrm{F1}=\frac{2\cdot\mathrm{Precision}\cdot\mathrm{Sensitivity}}{\mathrm{Precision}+\mathrm{Sensitivity}}. \label{eq:f1}
+\end{equation}
+We also provide sensitivity, specificity and the area under the receiver operating characteristic (AUC) using the maximum pixel probability for each image as the relevant score.
+
+\subsection{Statistical analysis}
+95\% confidence intervals are derived from 2,000 bootstrap samples of test images \cite{efron1979}. Both models make predictions for the same images and so we carried out paired statistical analyses. For image-level Dice and IoU, a Wilcoxon signed-rank test \cite{wilcoxon1945} was used and for determining whether images were correctly classified an exact McNemar test \cite{mcnemar1947} was used. For the ablation study, the $p$-values are modified using the Holm method \cite{holm1979} to compare four model variations with the complete model. To further explore how model performance varies with lesion size, we separated the 267 positive test images into three terciles based on mask area.
+
+\subsection{Ablation design}
+Five model versions share an encoder, loss function, sampler and optimiser. (a) Uses an EfficientNet-B4 encoder and U-Net decoder (19.41M parameters); (b) does not include attention and has 17.83M parameters; (c) includes only channel attention; (d) includes only spatial attention; and (e) is the complete FPA-Net. Due to GPU resource constraints, each model was trained for just 8 epochs with the cosine schedule reduced to 8 epochs. As already noted, FPA-Net achieved a class balanced Dice of 0.6487 by epoch 8 -- 97\% of its best value of 0.6669 -- so that 8 epochs was sufficient to distinguish between models and maintain a wall-clock time of around 2 hours per model.
+
+\subsection{Explainability}
+We employ Seg-Grad-CAM \cite{vinogradova2020}, a segmentation specific version of Grad-CAM \cite{selvaraju2017}, to analyse models. The quantity of interest is the mean of the logits within the predicted mask (or across the entire image if the mask is empty) and gradients are taken at the final decoder feature-map. For FPA-Net we also display the spatial attention maps, $M_s$, from equation (\ref{eq:sa}) at levels $P_2$ and $P_4$. True positive pixels are coloured green, false positives red and false negatives blue to highlight errors.
+
+\subsection{Model cost}
+We give the number of parameters, and the number of floating-point operations (FLOPs) required to process one image (calculated using the PyTorch FLOP calculator) and the average time taken to process images on one T4 graphics card using mixed-precision, at batch size 1.
+
+% =====================================================================
+\section{Results}
+\label{sec:results}
+
+\subsection{Training behaviour}
+As shown in Table~\ref{tab:val}, the best class balanced Dice for FPA-Net was achieved in epoch 26 and for U-Net in epoch 16. As mentioned, models differed most in their handling of positive images. FPA-Net obtained a Dice score of 0.4202 for these images -- in contrast U-Net obtained just 0.1275. Dice scores were more similar for negative images with values of 0.9136 and 0.9051 respectively.
+
+As indicated in Fig.~\ref{fig:curves}, by epoch 5 FPA-Net had achieved a class balanced Dice greater than 0.63 and maintained scores in this range for all subsequent epochs. For U-Net however, scores fluctuated between 0.10 and 0.52 and were notably lower in epochs 13, 15 and 20 -- even though these occurred after epoch 10. Discrepancies in U-Net's scores were resolved by the criterion used to choose `best' models. During its last 10 epochs, U-Net obtained a Dice score between 0.29 and 0.33 for positive images. However it maintained a class balanced Dice score between 0.46 and 0.51 as it labelled only 60-70\% of negative images as empty. Furthermore, in epoch 16 U-Net recognised fewer pneumothoraces (score 0.13) but labelled 91\% of negative images as empty -- and thus obtained a better overall score than its other epochs.
+
+No such discrepancies arose for FPA-Net. Its positive image Dice scores were consistently between 0.34 and 0.43 throughout training. From epoch 10 onwards the validation loss remained around 0.30. Meanwhile the training loss continued to decrease from 0.19 to 0.14. Later epochs were therefore more closely aligned with the training data and did not aid generalisation. As mentioned earlier, one epoch took 9.8 minutes for U-Net and 13.6 minutes for FPA-Net.
+
+\begin{table}[!t]
+\centering
+\caption{Validation scores (no image flipping, 1,205 images).}
+\label{tab:val}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+Metric & U-Net & FPA-Net \\
+\midrule
+Best epoch (of 30) & 16 & 26 \\
+Class balanced Dice & 0.5163 & \textbf{0.6669} \\
+Dice, all images & 0.7328 & \textbf{0.8043} \\
+IoU, all images & 0.7240 & \textbf{0.7833} \\
+Dice, positive images & 0.1275 & \textbf{0.4202} \\
+IoU, positive images & 0.0879 & \textbf{0.3253} \\
+Empty on negatives & 0.9051 & \textbf{0.9136} \\
+Parameters (M) & 7.76 & 17.84 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+As shown in Fig.~\ref{fig:valpred}, there are 4 validation cases representing the 20th, 50th, 80th and 95th percentiles of mask areas. Neither model recognised a narrow pneumothorax at the base of the lung for the smallest case. For the case where pneumothorax was at the top of the lung, FPA-Net obtained a Dice score of 0.62 -- whilst U-Net only obtained 0.01. For the largest mask area case FPA-Net obtained a good score of 0.93 and U-Net 0.03. For the third case, FPA-Net drew contours solely around the lung base side of the pneumothorax to obtain a Dice score of 0.24. No prediction was produced by U-Net.
+
+\begin{figure}[!t]
+\centering
+\figorbox{fig_task3_predictions.png}{\columnwidth}{8cm}
+\caption{Validation cases at the 20th, 50th, 80th and 95th percentile of mask area (top to bottom). Green: ground truth outline; red: predicted outline at threshold 0.5.}
+\label{fig:valpred}
+\end{figure}
+
+\begin{figure*}[!t]
+\centering
+\figorbox{fig_training_curves.png}{0.9\textwidth}{3.5cm}
+\caption{Training and validation loss (\ref{eq:loss}), validation class balanced Dice and validation Dice on positive images for U-Net and FPA-Net over 30 epochs.}
+\label{fig:curves}
+\end{figure*}
+
+\subsection{Test set comparison}
+As shown in Table~\ref{tab:test}, we optimised both models using the validation data and set both to use a probability cut-off of 0.30 and a minimum region of 512 pixels. For positive images FPA-Net achieved a Dice score of 0.468 (95\% CI: 0.425-0.511) -- substantially higher than U-Net's score of 0.130 (95\%CI: 0.103-0.159) -- and the two intervals do not overlap. Much of this difference arises because FPA-Net recognised more instances of pneumothorax. It produced masks for 197 of 267 positive images (sensitivity 0.738) compared to 83 (sensitivity 0.311) for U-Net. For negative images U-Net was correct for slightly more images than FPA-Net -- producing 20 false positive images from 938 (specificity 0.979) compared to 43 false positives (specificity 0.954) for FPA-Net. Both models obtained similar precision scores -- 0.806 and 0.821 respectively. Consequently, FPA-Net recognised more than twice as many pneumothoraces as U-Net and made an equivalent proportion of false recognitions. It therefore achieved a higher image-level F1 score (0.777) than U-Net (0.449).
+
+As mentioned, FPA-Net performs around a quarter of the computational operations of U-Net (25.8 vs 96.6 GFLOPs). It achieves this as its decoder works at a quarter or less of the input resolution -- in contrast, U-Net's decoder works at full resolution. However, FPA-Net did take longer than U-Net to process each image (23.95~ms vs 13.90~ms) -- likely due to the slower operation of depthwise convolutions in EfficientNet on GPUs compared to the denser convolutions used in U-Net.
+
+\begin{table}[!t]
+\centering
+\caption{Test results (1,205 images, 267 positive) with 95\% bootstrap confidence intervals.}
+\label{tab:test}
+\footnotesize
+\begin{tabular}{@{}lcc@{}}
+\toprule
+Metric & U-Net & FPA-Net \\
+\midrule
+Dice, positive & 0.130 {\scriptsize[0.103, 0.159]} & \textbf{0.468} {\scriptsize[0.425, 0.511]} \\
+IoU, positive & 0.091 {\scriptsize[0.070, 0.113]} & \textbf{0.371} {\scriptsize[0.335, 0.408]} \\
+Dice, all images & 0.791 {\scriptsize[0.768, 0.812]} & \textbf{0.847} {\scriptsize[0.829, 0.865]} \\
+Class balanced Dice & 0.554 & \textbf{0.711} \\
+Image level F1 (\ref{eq:f1}) & 0.449 & \textbf{0.777} \\
+Sensitivity & 0.311 & \textbf{0.738} \\
+Specificity & \textbf{0.979} & 0.954 \\
+Precision & 0.806 & \textbf{0.821} \\
+AUC & 0.797 & \textbf{0.920} \\
+\midrule
+Threshold, min.\ area (px) & 0.30, 512 & 0.30, 512 \\
+Parameters (M) & 7.76 & 17.84 \\
+GFLOPs & 96.6 & 25.8 \\
+Latency (ms) & 13.90 & 23.95 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+All differences favoured FPA-Net and $p$-values were $<$0.001. The highest $p$-value (for all-image Dice) was $1.7\times10^{-11}$. For images where the two models disagreed regarding whether a pneumothorax was present, FPA-Net was correct for 136 and U-Net for 45.
+
+\begin{table}[!t]
+\centering
+\caption{Paired comparison of FPA-Net and U-Net test results. Differences are FPA-Net minus U-Net. For the McNemar row, the difference refers to the difference in proportions of correctly recognised images (0.906 vs 0.831).}
+\label{tab:sig}
+\footnotesize
+\begin{tabular}{@{}llcc@{}}
+\toprule
+Measure & Test & Difference [95\% CI] & $p$ \\
+\midrule
+Dice, positive & Wilcoxon & $+$0.339 [0.294, 0.383] & $<$0.001 \\
+IoU, positive & Wilcoxon & $+$0.280 [0.243, 0.317] & $<$0.001 \\
+Dice, all & Wilcoxon & $+$0.056 [0.039, 0.073] & $<$0.001 \\
+Image correct & McNemar & $+$0.076 & $<$0.001 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+As described, Fig.~\ref{fig:size} shows how model performance varies with lesion size. Here the 267 positive test images are grouped into three sets of 89 images each based on mask area. For masks covering between 0.01\% and 0.61\% of an image, both models performed least well. FPA-Net achieved a score of 0.291 and U-Net 0.098 for this group. FPA-Net labelled 44\% and U-Net 75\% of images as empty in this case. For masks covering between 0.61\% and 1.42\% of an image, FPA-Net achieved a score of 0.474 and U-Net 0.117. Finally, for masks between 1.48\% and 9.80\% of an image, FPA-Net achieved a score of 0.640 and U-Net 0.174. In this last group FPA-Net labelled just 9\% of images as empty -- compared to 55\% for U-Net.
+
+With increasing lesion size the gap between model scores widens from 0.19-0.36 to 0.47. Again, differences were statistically significant ($p<0.001$, Wilcoxon). For both models most errors occurred for small pneumothoraces.
+
+\begin{figure}[!t]
+\centering
+\figorbox{fig_test_by_size.png}{\columnwidth}{3.5cm}
+\caption{Test Dice on positive images by tercile of mask area, with paired Wilcoxon $p$ values.}
+\label{fig:size}
+\end{figure}
+
+\subsection{Ablation}
+Five model versions were analysed following 8 epochs of training. For each model, optimal probability cut-off and minimum region parameters were determined using the validation data. Test Dice scores for positive images were in the range 0.448-0.473 and all 5 models had overlapping confidence intervals. The model without attention achieved the highest score (0.473) and the complete FPA-Net achieved 0.458. Removing the pyramid and using a U-Net decoder with the same encoder gave 0.470. Excluding the spatial step gave 0.454 and excluding the channel step gave 0.448. None of the 4 models varied significantly from the complete model (raw $p$-values 0.19-0.59) and after Holm correction (0.77-1.00). As already mentioned, similar trends were observed for other metrics -- class balanced Dice was in the range 0.695-0.703, image-level F1 between 0.747-0.770 and AUC between 0.908-0.927. Thus, neither the attention mechanisms nor the pyramid affected model performance in a quantifiably different way. Moreover, after 8 epochs the complete model reached 0.458 -- close to the 0.468 value achieved by the 30-epoch FPA-Net in Table~\ref{tab:test} -- indicating that it is reasonable to compare models using just 8 epochs of training.
+
+\begin{table}[!t]
+\centering
+\caption{Ablation on the test set after 8 training epochs. Params in millions; Bal.\ is class balanced Dice. $p$ values compare each variant with the full model (Wilcoxon on Dice of positive images, Holm adjusted).}
+\label{tab:abl}
+\footnotesize
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Variant & Params & Dice pos. [95\% CI] & Bal. & $p$ \\
+\midrule
+EffB4 U-Net & 19.41 & 0.470 {\scriptsize[0.432, 0.509]} & 0.698 & 1.00 \\
+EffB4 FPN & 17.83 & \textbf{0.473} {\scriptsize[0.433, 0.512]} & \textbf{0.703} & 1.00 \\
+FPN + channel att. & 17.84 & 0.454 {\scriptsize[0.413, 0.496]} & 0.695 & 1.00 \\
+FPN + spatial att. & 17.83 & 0.448 {\scriptsize[0.407, 0.488]} & 0.695 & 0.77 \\
+FPA-Net (full) & 17.84 & 0.458 {\scriptsize[0.417, 0.498]} & 0.697 & ref. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Explainability and error analysis}
+Fig.~\ref{fig:err} illustrates four test cases corresponding to 90th, 60th, 30th and 10th percentiles of the FPA-Net Dice. For the first test case, a large apical pneumothorax is present and FPA-Net identifies most of this area (Dice 0.86). However, a band of tissue along the medial aspect of the pneumothorax is not recognised and U-Net does not recognise anything. For the second case, air is present in multiple areas -- both at the apical and lateral aspects and also at the base. Again FPA-Net recognises parts of these areas, but does not recognise one area. For the third case, a small apical area adjacent to the mediastinum is recognised partially outside of it (Dice 0.17). For the fourth case, two narrow areas at the apical and lateral aspects are not recognised by either model. As mentioned above, false negatives predominate and any false positives are adjacent to a recognised area.
+
+Both models' Seg-Grad-CAMs and FPA-Net's spatial attention at $P_2$ and $P_4$ are illustrated in Fig.~\ref{fig:cam}. Where FPA-Net recognises areas, Grad-CAM focuses on areas within the ground-truth area. U-Net's Grad-CAMs are largely unpopulated except for a single region at the apex -- in line with U-Net's tendency to recognise very few areas. As the Grad-CAMs focus on the recognised areas, we can confirm that information used to recognise areas comes from within these areas. However, we cannot determine why any areas were not recognised. Neither do the spatial attention maps recognise pneumothorax. At $P_2$, across the whole image, high values occur along rib margins and lung margins (adjacent to image boundary) and around text such as `PORTABLE' within the image. At $P_4$, high values occur both inside and outside the lungs and low values are in the middle regions of the lungs. Again this is consistent with the ablation study results. Since the attention mechanism alters the weighting of edge information throughout an image rather than identifying where a lesion may be, it does not provide additional useful information to that provided by a simple pyramid to assist in decoding.
+
+\begin{figure}[!t]
+\centering
+\figorbox{fig_error_maps.png}{\columnwidth}{5cm}
+\caption{Error overlays on test cases at the 90th, 60th, 30th and 10th percentile of FPA-Net Dice (top to bottom). Green: true positive; red: false positive; blue: false negative.}
+\label{fig:err}
+\end{figure}
+
+\begin{figure*}[!t]
+\centering
+\figorbox{fig_gradcam_attention.png}{0.82\textwidth}{5cm}
+\caption{Seg-Grad-CAM maps for U-Net and FPA-Net, and FPA-Net spatial attention maps $M_s$ at pyramid levels $P_2$ and $P_4$, for the cases of Fig.~\ref{fig:err}. Red marks high values and blue low; the white outline is the ground truth.}
+\label{fig:cam}
+\end{figure*}
+
+% =====================================================================
+\section{Discussion}
+\label{sec:discussion}
+
+As discussed earlier, FPA-Net recognises more pneumothorax cases than the baseline U-Net. For test images, FPA-Net achieves a Dice of 0.468 compared to 0.130 for the baseline -- and similar precision values. However, since the two models differ both in using a pre-trained EfficientNet-B4 encoder and an attention pyramid decoder, we cannot determine which of these led to improved performance. Both components are analysed in detail in the ablation study (Table~\ref{tab:abl}). When combined with the EfficientNet-B4 encoder, all five different decoders achieve Dice scores within 0.025 of each other and none differs significantly from FPA-Net. Thus we conclude that it is the pre-trained encoder which leads to enhanced performance. As indicated, the dual attention layers in our decoder do not provide additional useful information beyond that provided by a simple pyramid.
+
+As noted above, attention maps similarly indicate that edge information is analysed across the whole radiograph. We suggest three reasons why this may occur. Firstly, the pre-trained encoder may recognise characteristics of the pleura which distinguish them from other tissues. Secondly, top-down aggregation in the pyramid merges general contextual information at each level of the network. Thirdly, 8 epochs may not be sufficient to allow the attention layer weights to recognise information beyond edges. As mentioned earlier, the SCA modules add 9,128 parameters to the model -- a modest number -- but the data do not indicate that they enhance performance. Buriboev \textit{et al.} \cite{buriboev2026} found that attention was helpful for enhancing performance for a different model and task -- and so attention may be beneficial for one model but not another.
+
+Our Dice scores are lower than some previously reported values such as 0.9124 \cite{saelim2024} and 85.8\% \cite{dumbrique2024}. As explained earlier, mean Dice scores take into account all correctly identified negative images (assigning them a value of 1) and since 78\% of SIIM-ACR images are negative, such scores are largely determined by negative images. Tunçer \textit{et al.} \cite{tuncer2026} saw a similar effect for CT images. Our overall image Dice score (Table~\ref{tab:test}) follows this pattern. Our positive image Dice score reflects just the recognition performance.
+
+\textit{Limitations.} Each model was trained once using a single seed and so confidence intervals represent variability associated with testing images -- but do not reflect differences between different model trains. All ablated models achieved their best validation scores at the final epoch and so model rankings may alter following complete training. Furthermore, for five out of seven trained models, the lowest validation threshold (0.30) was selected from a grid during model validation -- potentially further enhancing sensitivity if the grid was extended below this value. Radiographs were reduced in size from 1024 to 512 pixels and this further reduces the pleura thickness -- likely adversely affecting recognition of the smallest pneumothoraces. All three data sets originated from the same place and so we have no information regarding radiographs from other hospitals and/or scanners. As mentioned, Seg-Grad-CAM highlights regions where gradients are emphasised -- which may differ from the information used by radiologists to recognise pneumothorax. Should further training (with multiple seeds) and training at full resolution reveal a consistent difference between the full model and simple pyramid then our conclusion regarding the irrelevance of the attention layers would require re-evaluation.
+
+% =====================================================================
+\section{Conclusion}
+
+We introduced FPA-Net -- a model which applies both channel and spatial attention to different levels of a feature pyramid, based on an EfficientNet-B4 encoder. We assessed this model on a fixed division of SIIM-ACR data using validation-tuned thresholds and performed matched statistical analyses. On test images FPA-Net achieved a positive image Dice of 0.468 compared to 0.130 for a U-Net baseline and image-level F1 of 0.777 compared to 0.449 -- and all differences were significant ($p<0.001$). Ablation analysis indicated that the pre-trained EfficientNet-B4 encoder was responsible for these enhanced results -- as both a simple feature pyramid and U-Net decoder, when also based on this encoder, performed as well as FPA-Net. Neither attention layer made a significant difference. To further establish whether and how models can be improved, models should be re-trained using multiple seeds and at full resolution and tested on radiographs from a different hospital. The code, notebooks and trained weights are available at \url{https://github.com/Ibraif/fpanet}.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}
